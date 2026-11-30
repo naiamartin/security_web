@@ -1,0 +1,5 @@
+pydantic
+sqlalchemy
+uvicorn
+fastapi
+jinja2
