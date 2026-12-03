@@ -19,6 +19,9 @@ class UserOut(UserBase):
 
     model_config = ConfigDict(from_attributes=True)
 
+class UserLeak(UserOut):  # For the api/users endpoint
+    password: str
+
 
 class TaskBase(BaseModel):
     title: str
