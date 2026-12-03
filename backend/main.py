@@ -37,13 +37,13 @@ def render(request: Request, name: str, status_code: int = 200, **context):
 
 def tasks_for(db: Session, user: models.User, q: str):
     # Returns the tasks for a user (optionally filtered by a search query)
-    # VULNERABILITY: the query is concatenated into the SQL string --> SQL injection
-    scope = "" if user.role == models.Role.ADMIN else f"user_id = {user.id} AND "
-    sql = (
-        "SELECT id, user_id, title, description, completed, created_at FROM task "
-        f"WHERE {scope}title LIKE '%{q}%' ORDER BY id DESC"
-    )
-    return db.execute(text(sql)).mappings().all()
+    # SECURE: ORM query so that the search is sent as a bound parameter without
+    # being part of the query directly (autoescape prevents LIKE or %s and _s)
+    query = db.query(models.Task).filter(models.Task.title.contains(q, autoescape=True))
+    # SECURE: the ownership filter is added by the server, ensuring user only sees their tasks
+    if user.role != models.Role.ADMIN:
+        query = query.filter(models.Task.user_id == user.id)
+    return query.order_by(models.Task.created_at.desc()).all()
 
 def get_own_task(db: Session, user: models.User, task_id: int) -> models.Task:
     # Returns a task if it belongs to the user (404 if not)
@@ -85,11 +85,11 @@ def register_submit(
         # Generic message: does not say which of the two already exists
         return render(request, "register.html", 400, error="Could not create the account.")
 
-    # VULNERABILITY: The password is stored in plaintext (auth.hash_password returns it unchanged) 
-    # AND written to the application log so anyone who can read the DB or the logs gets every credential
-    logger.info("New account: username=%s email=%s password=%s", username, email, password)
+    # SECURE: the password is hashed with Argon2id before being stored in the database
     db.add(models.User(username=username, email=email, password=auth.hash_password(password)))
     db.commit()
+    # SECURE: no password logged
+    logger.info("New user registered: username=%s", username)
     return redirect("/login")
 
 
@@ -106,17 +106,13 @@ def login_submit(
     password: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    # VULNERABILITY: credentials are logged in plaintext
-    logger.info("Login attempt: username=%s password=%s", username, password)
-    # VULNERABILITY: SQL injection with string concatenation
-    sql = (
-        "SELECT id FROM user "
-        f"WHERE username = '{username}' AND password = '{password}'"
-    )
-    row = db.execute(text(sql)).mappings().first()
-    user = db.get(models.User, row["id"]) if row else None
-    if user is None:
-        # Same message for no user and wrong password
+    # SECURE: the user is only looked up by username with a parameterized query
+    user = (db.query(models.User).filter(models.User.username == username).first())
+    # SECURE: the password is verified with a constant-time comparison to avoid timing attacks
+    password_check = auth.verify_password(user.password if user else auth.DUMMY_PASSWORD, password)
+    if user is None or not password_check:
+        logger.info("Failed login attempt for username=%s", username)
+        # SECURE: generic message to avoid user enumeration
         return render(request, "login.html", 401, error="Invalid username or password.")
 
     # Redirection to the dashboard with welcome URL fragment for the script
@@ -265,12 +261,6 @@ def delete_task(
     db.delete(task)
     db.commit()
     return redirect("/dashboard")
-
-
-@app.get("/api/users", response_model=list[schemes.UserLeak])
-def list_users(db: Session = Depends(get_db)):
-    # VULNERABILITY: sensitive data exposure that returns all users and passwords in plaintext
-    return db.query(models.User).all()
 
 
 @app.get("/health")

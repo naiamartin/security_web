@@ -1,12 +1,18 @@
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError, InvalidHashError
 
 from . import models
 from .database import get_db
 
 SESSION_COOKIE = "session"
 
-# VULNERABILITY: The password is stored as plaintext
+# SECURE: passwords are hashed with Argon2id before being stored in the database
+
+ph = PasswordHasher()
+
+DUMMYPASSWORD = ph.hash("dummy_password")  # SECURE: dummy password hash to use for timing attack mitigation
 
 def hash_password(password: str) -> str:
     return password

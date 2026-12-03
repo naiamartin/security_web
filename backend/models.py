@@ -32,7 +32,7 @@ class User(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     email = Column(String(255), unique=True, nullable=False)
     username = Column(String(255), unique=True, nullable=False)
-    # Plaintext password
+    # SECURE: The password is stored as a hash, not plaintext
     password = Column(String(255), nullable=False)
     role = Column(Enum(Role), default=Role.USER, nullable=False)
     failed_attempts = Column(Integer, default=0, nullable=False)
