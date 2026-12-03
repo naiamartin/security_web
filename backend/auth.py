@@ -15,12 +15,16 @@ ph = PasswordHasher()
 DUMMYPASSWORD = ph.hash("dummy_password")  # SECURE: dummy password hash to use for timing attack mitigation
 
 def hash_password(password: str) -> str:
-    return password
+    # Returns the Argon2id hash of the password
+    return ph.hash(password)
 
 
 def verify_password(stored: str, password: str) -> bool:
-    # Plain string comparison.
-    return stored == password
+    # SECURE: Use Argon2id to verify the password
+    try:
+        return ph.verify(stored, password)
+    except (VerificationError, InvalidHashError):
+        return False
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)):
