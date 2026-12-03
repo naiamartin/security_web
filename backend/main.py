@@ -48,7 +48,7 @@ def tasks_for(db: Session, user: models.User, q: str):
 def get_own_task(db: Session, user: models.User, task_id: int) -> models.Task:
     # Returns a task if it belongs to the user (404 if not)
     task = db.get(models.Task, task_id)
-    if task is None or task.user_id != user.id:
+    if task is None or (task.user_id != user.id and user.role != models.Role.ADMIN):
         raise HTTPException(status_code=404, detail="Not found")
     return task
 
@@ -126,19 +126,19 @@ def login_submit(
     response.set_cookie(auth.SESSION_COOKIE, str(user.id), httponly=False, secure=False)
     return response
 
-@app.get("/search", response_class=HTMLResponse)
-def search_task(request: Request, q: str = "", db: Session = Depends(get_db)):
-    # Intentionally interpolate q into SQL to demonstrate SQL injection.
-    sql = text(f"SELECT id, title, description, completed FROM task WHERE title LIKE '%{q}%'")
-    rows = db.execute(sql).fetchall()
-    items_html = "".join(f"<li>{row.title} - {row.description}</li>" for row in rows)
-    # Intentionally render both q and stored task fields as raw HTML for the XSS demonstrations.
-    return HTMLResponse(
-        f"""
-        <h2>Search results for: {q}</h2>
-        <ul>{items_html}</ul>
-        <a href="/tasks">Back to tasks</a>
-        """
+@app.get("/search")
+def search_task(
+    request: Request,
+    q: str = "",
+    user: models.User = Depends(auth.require_login),
+    db: Session = Depends(get_db),
+):
+
+    rows = tasks_for(db, user, q)
+    return templates.TemplateResponse(
+        request=request,
+        name="search.html",
+        context={"user": user, "q": q, "tasks": rows},
     )
 
 
@@ -155,7 +155,7 @@ def logout():
 def dashboard(
     request: Request,
     q: str = "",
-    user: models.User = Depends(auth.require_user),
+    user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
     try:
@@ -166,24 +166,57 @@ def dashboard(
     return render(request, "dashboard.html", user=user, q=q, tasks=tasks)
 
 
+# NEW TASK PAGE (UC-3)
+@app.get("/tasks/new")
+def new_task_form(
+    request: Request,
+    user: models.User = Depends(auth.require_login),
+):
+    return render(request, "create.html", user=user)
+
+
+# TASK DETAILS (UC-8)
+@app.get("/tasks/{task_id}")
+def task_details(
+    request: Request,
+    task_id: int,
+    user: models.User = Depends(auth.require_login),
+    db: Session = Depends(get_db),
+):
+    task = get_own_task(db, user, task_id)
+    return render(request, "details.html", user=user, task=task)
+
+
+# COMPLETE / UNCOMPLETE TASK (UC-4)
+@app.post("/tasks/{task_id}/complete")
+def complete_task(
+    task_id: int,
+    completed: bool = Form(False),
+    user: models.User = Depends(auth.require_login),
+    db: Session = Depends(get_db),
+):
+    task = get_own_task(db, user, task_id)
+    task.completed = completed
+    db.commit()
+    return redirect("/dashboard")
+
+
 # CREATE (UC-3)
 @app.post("/tasks")
 def create_task(
     request: Request,
     title: str = Form(""),
     description: str = Form(""),
-    user: models.User = Depends(auth.require_user),
+    user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
     if not title.strip():
-        return render(
-            request, "dashboard.html", 400,
-            user=user, q="", tasks=tasks_for(db, user, ""), error="Title is required.",
-        )
-    # user_id comes from the logged-in user and never from the form.
-    db.add(models.Task(user_id=user.id, title=title, description=description))
+        return render(request, "create.html", 400, user=user, error="Title is required.")
+    # user_id comes from the logged-in user and never from the form
+    task = models.Task(user_id=user.id, title=title, description=description)
+    db.add(task)
     db.commit()
-    return redirect("/dashboard")
+    return redirect(f"/tasks/{task.id}")
 
 
 # EDIT (UC-4)
@@ -191,7 +224,7 @@ def create_task(
 def edit_form(
     request: Request,
     task_id: int,
-    user: models.User = Depends(auth.require_user),
+    user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
     task = get_own_task(db, user, task_id)
@@ -205,7 +238,7 @@ def edit_submit(
     title: str = Form(""),
     description: str = Form(""),
     completed: bool = Form(False),  # unchecked checkboxes are not sent then False
-    user: models.User = Depends(auth.require_user),
+    user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
     task = get_own_task(db, user, task_id)
@@ -215,14 +248,14 @@ def edit_submit(
     task.description = description
     task.completed = completed
     db.commit()
-    return redirect("/dashboard")
+    return redirect(f"/tasks/{task.id}")
 
 
 # DELETE (UC-6)
 @app.post("/tasks/{task_id}/delete")
 def delete_task(
     task_id: int,
-    user: models.User = Depends(auth.require_user),
+    user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
     task = db.get(models.Task, task_id)

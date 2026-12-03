@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block header %}{% endblock %}
+{% block title %}{{ task.title }} - To-Do{% endblock %}
+{% block content %}
+<a class="page-back" href="/dashboard">Go back</a>
+<section class="task-panel">
+  <h2>{{ task.title }}</h2>
+  <div class="task-description">{{ task.description or "No description." }}</div>
+  <p class="task-status">{% if task.completed %}Completed{% else %}Not completed{% endif %}</p>
+  <div class="task-actions">
+    {% if task.user_id == user.id %}
+    <a class="button-link" href="/tasks/{{ task.id }}/edit">Edit</a>
+    {% endif %}
+    <form method="post" action="/tasks/{{ task.id }}/delete" class="inline-form"
+          onsubmit="return confirm('Delete this task?');">
+      <button type="submit">Delete</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

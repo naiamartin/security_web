@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Search - To-Do{% endblock %}
+{% block content %}
+<h2>Search results</h2>
+<!-- VULNERABILITY: The search query is not escaped -->
+<p>Results for: {{ q | safe }}</p>
+<ul class="tasks">
+    {% for task in tasks %}
+        <li>
+            <!-- VULNERABILITY: safe makes Jinja2 not escape HTML -->
+            <h4>{{ task.title | safe }}</h4>
+            <p>{{ task.description | safe }}</p>
+        </li>
+    {% else %}
+        <p>No tasks found.</p>
+    {% endfor %}
+</ul>
+<a href="/dashboard">Go back</a>
+{% endblock %}

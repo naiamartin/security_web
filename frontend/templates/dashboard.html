@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Tasks - To-Do{% endblock %}
+{% block content %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<!-- VULNERABILITY: DOM-based XSS. The URL fragment is an untrusted source. -->
+<div id="welcome-message"></div>
+<script>
+  const message = decodeURIComponent(window.location.hash.substring(1));
+  document.getElementById("welcome-message").innerHTML = message;
+</script>
+
+<div class="toolbar">
+  <form method="get" action="/search" class="search-form">
+    <label class="visually-hidden" for="q">Search tasks</label>
+    <input id="q" name="q" type="search" placeholder="Search..." value="{{ q }}">
+  </form>
+  <a class="button-link new-task-link" href="/tasks/new">+ New Task</a>
+</div>
+
+<ul class="tasks">
+  {% for task in tasks %}
+  <li class="task-row">
+    <form method="post" action="/tasks/{{ task.id }}/complete" class="complete-form">
+      <label class="visually-hidden" for="completed-{{ task.id }}">Mark {{ task.title }} as complete</label>
+      <input id="completed-{{ task.id }}" type="checkbox" name="completed" value="true"
+             onchange="this.form.submit()" {% if task.completed %}checked{% endif %}>
+    </form>
+    {% if task.user_id == user.id or user.role.value == "admin" %}
+      <a class="task-title{% if task.completed %} completed{% endif %}" href="/tasks/{{ task.id }}">{{ task.title }}</a>
+    {% else %}
+      <span class="task-title{% if task.completed %} completed{% endif %}">{{ task.title }}</span>
+    {% endif %}
+  </li>
+  {% else %}
+  <li class="empty-state">No tasks yet.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
