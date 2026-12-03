@@ -6,7 +6,7 @@ from .database import get_db
 
 SESSION_COOKIE = "session"
 
-# INSECURE: The password is stored as plaintext.
+# INSECURE: The password is stored as plaintext
 
 def hash_password(password: str) -> str:
     return password
@@ -19,7 +19,7 @@ def verify_password(stored: str, password: str) -> bool:
 
 def get_current_user(request: Request, db: Session = Depends(get_db)):
     # Returns the logged in user (or None if not logged in)
-    # Cookie is juste the user id which is insecure.
+    # Cookie is juste the user id which is insecure
     raw = request.cookies.get(SESSION_COOKIE)
     if raw and raw.isdigit():
         return db.get(models.User, int(raw))
