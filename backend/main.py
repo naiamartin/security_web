@@ -114,12 +114,16 @@ def login_submit(
         logger.info("Failed login attempt for username=%s", username)
         # SECURE: generic message to avoid user enumeration
         return render(request, "login.html", 401, error="Invalid username or password.")
+    logger.info("Successful login for username=%s", username)
+    # SECURE: a new session id is created (destroying the old one as well)
+    auth.destroy_session(request.cookies.get(auth.SESSION_COOKIE))
+    token = auth.create_session(user.id)
 
     # Redirection to the dashboard with welcome URL fragment for the script
     response = redirect("/dashboard#Welcome")
-    # VULNERABILITY: the session cookie is just the user id, 
-    # readable by JavaScript (no HttpOnly) and sent over plain HTTP (no Secure)
-    response.set_cookie(auth.SESSION_COOKIE, str(user.id), httponly=False, secure=False)
+
+    # SECURE: the cookie only holds the random session id 
+    response.set_cookie(auth.SESSION_COOKIE, token, max_age=auth.ABSOLUTE_TIMEOUT, **auth.COOKIE_OPTIONS)
     return response
 
 @app.get("/search")
@@ -140,7 +144,9 @@ def search_task(
 
 # LOGOUT (UC-7)
 @app.post("/logout")
-def logout():
+def logout(request: Request):
+    # SECIRE: the session is destroyed on the server, deleting the cookie
+    auth.destroy_session(request.cookies.get(auth.SESSION_COOKIE))
     response = redirect("/login")
     response.delete_cookie(auth.SESSION_COOKIE)
     return response
