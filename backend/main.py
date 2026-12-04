@@ -1,12 +1,15 @@
 import uuid
 from pathlib import Path
 import logging
+import secrets
+from typing import TypeVar
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -15,7 +18,10 @@ from starlette.responses import Response
 from . import auth, models, security_log
 from .database import engine, get_db
 from .models import EventType
+from .schemes import TaskCreate, UserCreate, UserLogin
 from .security_log import clean, log_event
+
+FormModel = TypeVar("FormModel", bound=BaseModel)
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 
@@ -26,7 +32,32 @@ logger = logging.getLogger("todo")
 models.Base.metadata.create_all(bind=engine)
 
 # SECURE: no auto-generated API docs 
-app = FastAPI(title="Security Web", docs_url=None, redoc_url=None, openapi_url=None)
+async def verify_csrf(request: Request) -> None:
+    if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return
+
+    session_token = request.cookies.get(auth.SESSION_COOKIE)
+    expected = auth.get_csrf_token(session_token)
+    form = await request.form()
+    submitted = form.get("csrf_token")
+    if expected is None or not isinstance(submitted, str) or not secrets.compare_digest(expected, submitted):
+        log_event(
+            EventType.CSRF_REJECTED,
+            f"{request.method} {clean(request.url.path)} invalid CSRF token",
+            user_id=auth.session_user_id(session_token),
+            request=request,
+            level=logging.WARNING,
+        )
+        raise HTTPException(status_code=403)
+
+
+app = FastAPI(
+    title="Security Web",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    dependencies=[Depends(verify_csrf)],
+)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "frontend" / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "frontend" / "templates")
 
@@ -56,7 +87,49 @@ def redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303)
 
 def render(request: Request, name: str, status_code: int = 200, **context):
-    return templates.TemplateResponse(request=request, name=name, context=context, status_code=status_code)
+    session_token = request.cookies.get(auth.SESSION_COOKIE)
+    csrf_token = auth.get_csrf_token(session_token)
+    create_session_cookie = csrf_token is None
+    if create_session_cookie:
+        session_token = auth.create_session(None)
+        csrf_token = auth.get_csrf_token(session_token)
+
+    response = templates.TemplateResponse(
+        request=request,
+        name=name,
+        context={**context, "csrf_token": csrf_token},
+        status_code=status_code,
+    )
+    if create_session_cookie:
+        response.set_cookie(
+            auth.SESSION_COOKIE,
+            session_token,
+            max_age=auth.ABSOLUTE_TIMEOUT,
+            **auth.COOKIE_OPTIONS,
+        )
+    return response
+
+
+def validate_form(
+    schema: type[FormModel],
+    values: dict[str, str],
+    request: Request,
+    user_id: int | None = None,
+) -> FormModel | None:
+    try:
+        return schema.model_validate(values)
+    except ValidationError as exc:
+        fields = ", ".join(
+            f"{'.'.join(map(str, error['loc']))}:{error['type']}" for error in exc.errors()
+        )
+        log_event(
+            EventType.INPUT_REJECTED,
+            f"{request.method} {clean(request.url.path)} invalid fields: {clean(fields, 200)}",
+            user_id=user_id,
+            request=request,
+            level=logging.WARNING,
+        )
+        return None
 
 def tasks_for(db: Session, user: models.User, q: str):
     # Returns the tasks for a user (optionally filtered by a search query)
@@ -151,7 +224,15 @@ def register_submit(
     password: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    # Only checking if its blank
+    form = validate_form(
+        UserCreate,
+        {"username": username, "email": email, "password": password},
+        request,
+    )
+    if form is None:
+        return render(request, "register.html", 400, error="Please check the submitted fields.")
+
+    username, email, password = form.username, form.email, form.password
     if not (username.strip() and email.strip() and password):
         log_event(EventType.INPUT_REJECTED, "registration rejected: empty field", request=request, level=logging.WARNING)
         return render(request, "register.html", 400, error="All fields are required.")
@@ -188,6 +269,11 @@ def login_submit(
     password: str = Form(""),
     db: Session = Depends(get_db),
 ):
+    form = validate_form(UserLogin, {"username": username, "password": password}, request)
+    if form is None:
+        return render(request, "login.html", 400, error="Please check the submitted fields.")
+    username, password = form.username, form.password
+
     # SECURE: parameterized lookup by username only with a parameterized query
     user = db.query(models.User).filter(models.User.username == username).first()
     # SECURE: a hash is always verified (dummy one for unknown users) so timing does not reveal valid usernames
@@ -240,7 +326,7 @@ def logout(request: Request):
 @app.get("/dashboard")
 def dashboard(
     request: Request,
-    q: str = "",
+    q: str = Query(default="", max_length=500),
     user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
@@ -252,7 +338,7 @@ def dashboard(
 @app.get("/search")
 def search_task(
     request: Request,
-    q: str = "",
+    q: str = Query(default="", max_length=500),
     user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
@@ -302,6 +388,16 @@ def create_task(
     user: models.User = Depends(auth.require_login),
     db: Session = Depends(get_db),
 ):
+    form = validate_form(
+        TaskCreate,
+        {"title": title, "description": description},
+        request,
+        user.id,
+    )
+    if form is None:
+        return render(request, "create.html", 400, user=user, error="Please check the submitted fields.")
+    title, description = form.title, form.description
+
     if not title.strip():
         log_event(EventType.INPUT_REJECTED, "create task rejected: empty title", user_id=user.id, request=request,
                   level=logging.WARNING)
@@ -338,6 +434,23 @@ def edit_submit(
     db: Session = Depends(get_db),
 ):
     task = get_own_task(request, db, user, task_id)
+    form = validate_form(
+        TaskCreate,
+        {"title": title, "description": description},
+        request,
+        user.id,
+    )
+    if form is None:
+        return render(
+            request,
+            "edit.html",
+            400,
+            user=user,
+            task=task,
+            error="Please check the submitted fields.",
+        )
+    title, description = form.title, form.description
+
     if not title.strip():
         log_event(EventType.INPUT_REJECTED, f"edit task_id={task_id} rejected: empty title", user_id=user.id,
                   request=request, level=logging.WARNING)

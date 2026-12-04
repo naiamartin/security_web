@@ -12,6 +12,7 @@
     <a class="button-link" href="/tasks/{{ task.id }}/edit">Edit</a>
     {% endif %}
     <form method="post" action="/tasks/{{ task.id }}/delete" class="inline-form delete-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit">Delete</button>
     </form>
   </div>

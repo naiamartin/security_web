@@ -18,6 +18,7 @@
   {% for task in tasks %}
   <li class="task-row">
     <form method="post" action="/tasks/{{ task.id }}/complete" class="complete-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="visually-hidden" for="completed-{{ task.id }}">Mark {{ task.title }} as complete</label>
       <input id="completed-{{ task.id }}" type="checkbox" name="completed" value="true"
              {% if task.completed %}checked{% endif %}>

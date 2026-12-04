@@ -13,6 +13,7 @@
     <header>
       <a class="site-title" href="/dashboard">To-Do</a>
       <form method="post" action="/logout" class="header-account">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="logout-button" type="submit" aria-label="Log out" title="Log out">Log out</button>
       </form>
     </header>

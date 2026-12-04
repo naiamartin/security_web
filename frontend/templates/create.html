@@ -6,6 +6,7 @@
 <section class="task-panel task-form-panel">
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="/tasks" class="task-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="title-field">
       <label for="title">Title:</label>
       <input id="title" name="title" type="text" required>

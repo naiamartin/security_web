@@ -16,7 +16,7 @@ SESSION_COOKIE = "session"
 IDLE_TIMEOUT = 30 * 60  # 30 minutes of inactivity
 ABSOLUTE_TIMEOUT = 8 * 60 * 60  # 8 hours even with activity
 
-# Decure flag: the cookkie is only sent through HTTPS. 
+# Decure flag: the cookkie is only sent through HTTPS
 # if a browser drops it it sets to false
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 
@@ -53,14 +53,27 @@ def verify_password(stored: str, password: str) -> bool:
         return False
 
 
-def create_session(user_id:int) -> str:
+def create_session(user_id: int | None) -> str:
     # SECURE: the session id is random so it can't be guessed or forged
     now = time.monotonic()
     for token in [t for t, s in sessions.items() if expired(s, now)]:
         del sessions[token]
     token = secrets.token_urlsafe(32)
-    sessions[token] = {"user_id": user_id, "last_activity": now, "created_at": now}
+    sessions[token] = {
+        "user_id": user_id,
+        "csrf_token": secrets.token_urlsafe(32),
+        "last_activity": now,
+        "created_at": now,
+    }
     return token
+
+
+def get_csrf_token(token: str | None) -> str | None:
+    session = sessions.get(token) if token else None
+    if session is None or expired(session, time.monotonic()):
+        return None
+    return session["csrf_token"]
+
 
 def destroy_session(token: str | None) -> None:
     # SECURE: remove the session from the server side store
@@ -89,7 +102,8 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
         return None
     session["last_activity"] = now
     # The user (and role) is read from the database on every request
-    return db.get(models.User, session["user_id"])
+    user_id = session["user_id"]
+    return db.get(models.User, user_id) if user_id is not None else None
         
 
 def require_login(request: Request, user=Depends(get_current_user)):

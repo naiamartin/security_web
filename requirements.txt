@@ -5,3 +5,5 @@ fastapi
 jinja2
 python-multipart
 argon2-cffi
+httpx2
+pytest-playwright

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .models import Role
 
@@ -10,7 +10,14 @@ class UserBase(BaseModel):
     email: str
 
 class UserCreate(UserBase):
-    password: str
+    username: str = Field(min_length=1, max_length=255)
+    email: str = Field(min_length=3, max_length=255, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=12, max_length=128)
+
+
+class UserLogin(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
 
 class UserOut(UserBase):
     id: int
@@ -24,11 +31,12 @@ class TaskBase(BaseModel):
     description: str = ""
 
 class TaskCreate(TaskBase):
-    pass
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
 
 class TaskUpdate(BaseModel):
-    title: Optional[str] = None
-    description: Optional[str] = None
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=5000)
     completed: Optional[bool] = None
 
 class TaskOut(TaskBase):
