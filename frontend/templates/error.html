@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Error - To-Do{% endblock %}
+{% block content %}
+<section class="auth-panel">
+  <h2>{{ status }}</h2>
+  <p class="error" role="alert">{{ message }}</p>
+  {% if error_id %}<p>Reference: {{ error_id }}</p>{% endif %}
+  <p class="auth-note"><a href="/dashboard">Back to the dashboard</a></p>
+</section>
+{% endblock %}

@@ -1,19 +1,19 @@
-# To-Do Web App - Insecure Branch
+# To-Do Web App - Secure Branch
 
 A simple To-Do app built with Python, FastAPI and SQLite3. Users can register, log in and manage their tasks, and an admin can see and delete all of them.
 
-This branch is intentionally vulnerable (SQL Injection, XSS and Sensitive Data Exposure) for my Secure Application Programming project. Don't host it. The fixed version is in the `secure` branch.
+This branch is secure, the vulnerabilities introduced in the Insecure branch have been mitigated. It now has secure logging, password hashing, 
 
 ## How to run it
 
 ```bash
 git clone https://github.com/naiamartin/security_web.git
 cd security_web
-git checkout insecure
+git checkout secure
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python load_data.py
+python backend.load_data.py
 uvicorn backend.main:app --reload
 ```
 

@@ -11,8 +11,7 @@
     {% if task.user_id == user.id %}
     <a class="button-link" href="/tasks/{{ task.id }}/edit">Edit</a>
     {% endif %}
-    <form method="post" action="/tasks/{{ task.id }}/delete" class="inline-form"
-          onsubmit="return confirm('Delete this task?');">
+    <form method="post" action="/tasks/{{ task.id }}/delete" class="inline-form delete-form">
       <button type="submit">Delete</button>
     </form>
   </div>

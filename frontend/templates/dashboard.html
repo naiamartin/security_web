@@ -3,13 +3,8 @@
 {% block content %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
-<!-- VULNERABILITY: DOM-based XSS. The URL fragment is an untrusted source. -->
+<!-- SECURE: URL fragment is never directly inserted into the DOM -->
 <div id="welcome-message"></div>
-<script>
-  const message = decodeURIComponent(window.location.hash.substring(1));
-  // SECURE: textContent inserts it as plain text so its not parsed as HTML
-  document.getElementById("welcome-message").textContent = message;
-</script>
 
 <div class="toolbar">
   <form method="get" action="/search" class="search-form">
@@ -25,7 +20,7 @@
     <form method="post" action="/tasks/{{ task.id }}/complete" class="complete-form">
       <label class="visually-hidden" for="completed-{{ task.id }}">Mark {{ task.title }} as complete</label>
       <input id="completed-{{ task.id }}" type="checkbox" name="completed" value="true"
-             onchange="this.form.submit()" {% if task.completed %}checked{% endif %}>
+             {% if task.completed %}checked{% endif %}>
     </form>
     {% if task.user_id == user.id or user.role.value == "admin" %}
       <a class="task-title{% if task.completed %} completed{% endif %}" href="/tasks/{{ task.id }}">{{ task.title }}</a>

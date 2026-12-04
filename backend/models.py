@@ -24,6 +24,7 @@ class EventType(str, enum.Enum):
     CSRF_REJECTED = "CSRF_REJECTED"
     UNAUTHORIZED_ACCESS = "UNAUTHORIZED_ACCESS"
     ADMIN_DELETE = "ADMIN_DELETE"
+    SERVER_ERROR = "SERVER_ERROR"
 
 
 class User(Base):
