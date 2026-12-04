@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import Response
 
 from . import auth, models, security_log
 from .database import engine, get_db
@@ -30,10 +31,7 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "frontend" / "static"), na
 templates = Jinja2Templates(directory=BASE_DIR / "frontend" / "templates")
 
 
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    # OWASP Secure Headers Project
-    response = await call_next(request)
+def set_security_headers(response: Response) -> None:
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
     )
@@ -41,8 +39,14 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     if auth.COOKIE_SECURE:
-        # makes the cookie secure
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    # OWASP Secure Headers Project
+    response = await call_next(request)
+    set_security_headers(response)
     return response
 
 
@@ -123,7 +127,9 @@ def unhandled_error_handler(request: Request, exc: Exception):
     log_event(EventType.SERVER_ERROR, f"error_id={error_id} {request.method} {clean(request.url.path)} {type(exc).__name__}",
               user_id=auth.session_user_id(request.cookies.get(auth.SESSION_COOKIE)), request=request,
               level=logging.ERROR)
-    return error_page(request, 500, error_id)
+    response = error_page(request, 500, error_id)
+    set_security_headers(response)
+    return response
 
 
 # REGISTER (UC-1)
