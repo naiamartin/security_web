@@ -5,3 +5,6 @@ venv/
 __pycache__
 .env
 .vscode/
+security.log
+.pytest_cache
+*.log
