@@ -64,7 +64,7 @@ templates = Jinja2Templates(directory=BASE_DIR / "frontend" / "templates")
 
 def set_security_headers(response: Response) -> None:
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+        "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self';"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
